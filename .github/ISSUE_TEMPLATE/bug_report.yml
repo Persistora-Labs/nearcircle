@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in NearCircle does not work as intended
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you start:
+
+        - **Security or location-privacy problems must not be reported here.** Use the private process in
+          [SECURITY.md](https://github.com/Persistora-Labs/nearcircle/blob/main/SECURITY.md).
+        - **Never include real personal data:** no names, emails, photos, addresses, coordinates or
+          screenshots that show other members. Use the dev-only sample accounts or redact.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. npm run dev, sign in as a sample account
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Web app
+        - API
+        - Infrastructure (Terraform)
+        - CI / deploy
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Local dev or staging, browser and OS, commit SHA
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: Error messages and request ids help. Remove secrets and personal data first.
+      render: text
