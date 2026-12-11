@@ -2,7 +2,7 @@
   "name": "nearcircle",
   "private": true,
   "description": "NearCircle — Find your people. Near you.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "workspaces": [
     "packages/*",
     "apps/*"

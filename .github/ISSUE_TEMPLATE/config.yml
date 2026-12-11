@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/Persistora-Labs/nearcircle/security/advisories/new
+    about: Never open a public issue for a vulnerability or a location-privacy problem. Use private vulnerability reporting, as described in SECURITY.md.
+  - name: Security policy
+    url: https://github.com/Persistora-Labs/nearcircle/blob/main/SECURITY.md
+    about: Scope, what counts as critical, and what to expect after you report.

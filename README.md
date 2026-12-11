@@ -88,4 +88,4 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 
-No license has been chosen yet; all rights reserved by Persistora Labs until one is added.
+[Apache License 2.0](LICENSE). Copyright 2026 Persistora Labs. See [NOTICE](NOTICE).
