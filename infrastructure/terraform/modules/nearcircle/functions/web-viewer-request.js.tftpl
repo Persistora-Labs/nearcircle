@@ -1,0 +1,36 @@
+// Managed by Terraform (infrastructure/terraform/modules/nearcircle). Do not edit in the console.
+// Viewer request for the web app: optional staging Basic Auth, then single-page-app routing.
+var EXPECTED_AUTH = '${basic_auth_b64}'; // empty string = no Basic Auth (production)
+
+function unauthorized() {
+  return {
+    statusCode: 401,
+    statusDescription: 'Unauthorized',
+    headers: {
+      'www-authenticate': { value: 'Basic realm="NearCircle ${environment}", charset="UTF-8"' },
+      'cache-control': { value: 'no-store' },
+      'x-robots-tag': { value: 'noindex, nofollow' }
+    }
+  };
+}
+
+function handler(event) {
+  var request = event.request;
+
+  if (EXPECTED_AUTH) {
+    var header = request.headers.authorization;
+    if (!header || header.value !== 'Basic ' + EXPECTED_AUTH) return unauthorized();
+  }
+
+  var uri = request.uri;
+
+  // Build output that must never fall back to the app shell (a missing chunk stays a 404).
+  if (uri.indexOf('/assets/') === 0 || uri.indexOf('/icons/') === 0) return request;
+
+  // Root-level files: /sw.js, /manifest.webmanifest, /robots.txt, /logo.svg, /theme-init.js ...
+  if (uri.lastIndexOf('/') === 0 && uri.indexOf('.') > 0) return request;
+
+  // Everything else is a client-side route, including paths with dots such as /u/some.name.
+  request.uri = '/index.html';
+  return request;
+}

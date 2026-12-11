@@ -1,0 +1,37 @@
+node_modules/
+dist/
+build/
+coverage/
+.data/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*.auto.tfvars
+!example.auto.tfvars
+.terraform.lock.hcl.bak
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Terraform variables with real values (examples are committed)
+terraform.tfvars
+backend.hcl
+!*.example
+
+# Claude Code: personal settings stay local; launch.json is shared
+.claude/settings.local.json
+.claude/worktrees/

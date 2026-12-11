@@ -1,0 +1,6 @@
+# Copy to backend.hcl (not committed) and fill in the state bucket created during bootstrap.
+bucket       = "REPLACE-with-terraform-state-bucket-name"
+key          = "nearcircle/account/terraform.tfstate"
+region       = "us-east-1"
+use_lockfile = true
+encrypt      = true

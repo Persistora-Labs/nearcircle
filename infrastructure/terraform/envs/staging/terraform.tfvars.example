@@ -1,0 +1,34 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Never commit real values.
+# Values marked SECRET must only ever live in terraform.tfvars (or TF_VAR_* env vars).
+
+# SECRET (required). base64 of "user:password" for the staging Basic Auth gate:
+#   printf '%s' 'nearcircle:<long random password>' | base64
+# The placeholder below is intentionally invalid so a copied example fails validation.
+staging_basic_auth_b64 = "REPLACE_ME"
+
+# Where alarm emails go (confirm the SNS subscription from the inbox).
+alarm_email = "alerts@example.com"
+
+# Local dev servers that may sign in against staging Cognito and call the staging API.
+local_dev_origins = ["http://localhost:5173"]
+
+# Optional: only after ownership of the domain is verified and the hosted zone exists.
+manage_dns = false
+# site_domain    = "staging.nearcircle.com"
+# hosted_zone_id = "Z0000000000000EXAMPLE"
+
+# Cognito. LITE = classic hosted UI (what the web app uses). Prefix must be globally unique.
+cognito_user_pool_tier = "LITE"
+# cognito_domain_prefix = "nearcircle-staging"
+
+# Optional social sign-in. Identity providers are created only when these are set.
+# google_client_id     = "1234567890-abc.apps.googleusercontent.com"
+# google_client_secret = "SECRET"
+# apple_services_id    = "com.nearcircle.staging.signin"
+# apple_team_id        = "ABCDE12345"
+# apple_key_id         = "KEY1234567"
+# apple_private_key    = <<-PEM
+# -----BEGIN PRIVATE KEY-----
+# SECRET
+# -----END PRIVATE KEY-----
+# PEM

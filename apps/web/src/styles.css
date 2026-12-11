@@ -1,0 +1,157 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * NearCircle design tokens.
+ * Lagoon (brand teal) for primary actions, Marigold for time-sensitive "happening" accents,
+ * Coral for affection/reactions, Ink for warm neutrals. Semantic tokens swap in dark mode.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+
+  --color-lagoon-50: #ecfdf8;
+  --color-lagoon-100: #d0f7ec;
+  --color-lagoon-200: #a3ecd9;
+  --color-lagoon-300: #6ddbc2;
+  --color-lagoon-400: #36c2a6;
+  --color-lagoon-500: #14a68c;
+  --color-lagoon-600: #0b8572;
+  --color-lagoon-700: #0c6a5d;
+  --color-lagoon-800: #0e554b;
+  --color-lagoon-900: #0f463f;
+
+  --color-marigold-100: #fff1d6;
+  --color-marigold-300: #ffcd6e;
+  --color-marigold-400: #ffb547;
+  --color-marigold-500: #f5a524;
+  --color-marigold-700: #a86103;
+
+  --color-coral-400: #f77a8c;
+  --color-coral-500: #f0546b;
+  --color-coral-600: #d63a52;
+
+  --color-ink-0: #ffffff;
+  --color-ink-50: #f7f7f5;
+  --color-ink-100: #efeeeb;
+  --color-ink-200: #e2e0db;
+  --color-ink-300: #c9c6bf;
+  --color-ink-400: #a19d94;
+  --color-ink-500: #78746b;
+  --color-ink-600: #5b5850;
+  --color-ink-700: #403e38;
+  --color-ink-800: #292825;
+  --color-ink-850: #23221f;
+  --color-ink-900: #1b1a18;
+  --color-ink-950: #121210;
+
+  /* Semantic tokens (light) */
+  --color-bg: var(--color-ink-50);
+  --color-surface: var(--color-ink-0);
+  --color-raised: var(--color-ink-0);
+  --color-sunken: var(--color-ink-100);
+  --color-line: var(--color-ink-200);
+  --color-fg: var(--color-ink-900);
+  --color-muted: var(--color-ink-600);
+  --color-subtle: var(--color-ink-500);
+  --color-brand: var(--color-lagoon-600);
+  --color-brand-strong: var(--color-lagoon-700);
+  --color-brand-soft: var(--color-lagoon-50);
+  --color-on-brand: #ffffff;
+  --color-accent: var(--color-marigold-500);
+  --color-accent-soft: var(--color-marigold-100);
+  --color-danger: var(--color-coral-600);
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(27 26 24 / 0.04), 0 4px 16px -4px rgb(27 26 24 / 0.08);
+  --shadow-pop: 0 12px 40px -8px rgb(27 26 24 / 0.28);
+
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-pop: pop 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.8); }
+    100% { transform: scale(1); }
+  }
+  @keyframes rise {
+    0% { transform: translateY(12px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+}
+
+.dark {
+  --color-bg: var(--color-ink-950);
+  --color-surface: var(--color-ink-900);
+  --color-raised: var(--color-ink-850);
+  --color-sunken: #0c0c0b;
+  --color-line: #2f2e2a;
+  --color-fg: #f2f1ee;
+  --color-muted: #b4b0a7;
+  --color-subtle: #8d897f;
+  --color-brand: var(--color-lagoon-400);
+  --color-brand-strong: var(--color-lagoon-300);
+  --color-brand-soft: rgb(20 166 140 / 0.14);
+  --color-on-brand: #06201c;
+  --color-accent-soft: rgb(245 165 36 / 0.16);
+  --color-danger: var(--color-coral-400);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 4px 18px -6px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@layer base {
+  /* Search inputs render our own clear button. */
+  input[type='search']::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg text-fg antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 2.5px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--color-lagoon-200);
+    color: var(--color-ink-900);
+  }
+  dialog::backdrop {
+    background: rgb(18 18 16 / 0.5);
+    backdrop-filter: blur(2px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility skeleton {
+  background: linear-gradient(90deg, var(--color-sunken) 25%, var(--color-line) 50%, var(--color-sunken) 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+  border-radius: 0.5rem;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}

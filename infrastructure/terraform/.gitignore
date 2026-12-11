@@ -1,0 +1,13 @@
+# Local Terraform working files (the repo root .gitignore does not cover these).
+.terraform/
+.build/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Real inputs: secrets and account-specific settings. Only the *.example files are committed.
+*.tfvars
+*.tfvars.json
+backend.hcl
+
+# Keep .terraform.lock.hcl committed.

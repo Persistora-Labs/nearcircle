@@ -1,0 +1,114 @@
+name: Deploy
+
+# Deploys application code only. Infrastructure is applied with Terraform by a person, after review.
+# Configure per GitHub environment (Settings → Environments → staging / production):
+#   variables: DEPLOY_ENABLED=true, AWS_REGION, DEPLOY_ROLE_ARN, API_FUNCTION_NAME, API_URL,
+#              WEB_BUCKET, CLOUDFRONT_DISTRIBUTION_ID, COGNITO_DOMAIN, COGNITO_CLIENT_ID,
+#              COGNITO_PROVIDERS (e.g. "Google,SignInWithApple"; only providers configured on the pool)
+#   (values come from `terraform output`; none of them are secrets)
+#   production: add required reviewers so every production deploy needs approval.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC → AWS STS; no stored AWS keys
+
+jobs:
+  deploy:
+    # Staging deploys automatically after CI passes on main; production only on manual dispatch.
+    if: >-
+      (github.event_name == 'workflow_dispatch') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+    concurrency:
+      group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      FUNCTION: ${{ vars.API_FUNCTION_NAME }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Check the environment is enabled
+        if: vars.DEPLOY_ENABLED != 'true'
+        run: |
+          echo "Deploys are disabled for this environment (set DEPLOY_ENABLED=true once its infrastructure exists)."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build API bundle
+        run: npm run build -w @nearcircle/api
+
+      - name: Build web app
+        run: npm run build -w @nearcircle/web
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+          VITE_AUTH_MODE: cognito
+          VITE_COGNITO_DOMAIN: ${{ vars.COGNITO_DOMAIN }}
+          VITE_COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID }}
+          VITE_COGNITO_PROVIDERS: ${{ vars.COGNITO_PROVIDERS }}
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy API (publish version, move alias, smoke test, auto-rollback)
+        run: |
+          set -euo pipefail
+          cd apps/api/dist && zip -q -j ../lambda.zip lambda.mjs && cd -
+          previous=$(aws lambda get-alias --function-name "$FUNCTION" --name live --query FunctionVersion --output text)
+          aws lambda update-function-code --function-name "$FUNCTION" --zip-file fileb://apps/api/lambda.zip >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+          version=$(aws lambda publish-version --function-name "$FUNCTION" --description "${GITHUB_SHA::12}" --query Version --output text)
+          aws lambda update-alias --function-name "$FUNCTION" --name live --function-version "$version" >/dev/null
+          echo "live: $previous -> $version"
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 10 "$API_URL/v1/health" >/dev/null; then echo "smoke test passed"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::Smoke test failed; rolling live back to $previous"
+          aws lambda update-alias --function-name "$FUNCTION" --name live --function-version "$previous" >/dev/null
+          exit 1
+
+      - name: Deploy web app
+        run: |
+          set -euo pipefail
+          bucket="${{ vars.WEB_BUCKET }}"
+          # 1) New hashed assets first (cache forever). Old ones are kept on purpose: tabs still running
+          #    the previous index.html lazy-load their own chunks. Prune old assets occasionally.
+          aws s3 sync apps/web/dist/assets "s3://$bucket/assets" --exclude "*.map" \
+            --cache-control "public, max-age=31536000, immutable"
+          # 2) Then the entry points and other files (revalidate on every load).
+          aws s3 sync apps/web/dist "s3://$bucket" --exclude "assets/*" --exclude "*.map" \
+            --cache-control "no-cache" --delete
+          # The web manifest needs its registered type (sync guesses it as octet-stream on some runners).
+          aws s3 cp apps/web/dist/manifest.webmanifest "s3://$bucket/manifest.webmanifest" \
+            --content-type "application/manifest+json" --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/" "/index.html" "/sw.js" "/manifest.webmanifest" "/robots.txt" "/theme-init.js" >/dev/null

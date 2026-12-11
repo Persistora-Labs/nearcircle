@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored). No secrets live in this root.
+
+monthly_budget_usd  = 50
+budget_alert_emails = ["owner@example.com"]
+
+# Cost anomaly alerts for anomalies with at least this total impact (USD).
+anomaly_threshold_usd = 5
+
+# Many accounts already have AWS's default SERVICE monitor; only one is allowed. If creating
+# fails with a limit error, set this to false and pass the existing monitor's ARN.
+create_anomaly_monitor = true
+# existing_anomaly_monitor_arn = "arn:aws:ce::<ACCOUNT_ID>:anomalymonitor/<id>"

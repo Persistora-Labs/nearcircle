@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /$
+Allow: /city/
+Allow: /guidelines
+Allow: /privacy
+Allow: /terms
+Disallow: /v1/
+Disallow: /media/
+Disallow: /admin
+Disallow: /settings
+Disallow: /welcome
