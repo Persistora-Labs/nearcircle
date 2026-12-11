@@ -23,6 +23,12 @@ export interface UserItem extends Item {
   createdAt: string;
   notificationsReadAt?: string;
   tokens?: string[];
+  /**
+   * Set by the deletion tombstone (status 'deleted') and cleared by the final purge write.
+   * While set, the account is listed under PENDING_PURGES_PK (gsi3) and its data is still
+   * being removed.
+   */
+  purgeRequestedAt?: string;
 }
 
 export interface PrivateItem extends Item {

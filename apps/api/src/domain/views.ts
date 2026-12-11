@@ -210,18 +210,26 @@ export async function circleViews(deps: Deps, viewer: Viewer | null, items: Circ
   });
 }
 
-/** Hide content by blocked or removed accounts, and anything not published. */
-export function visibleTo<T extends { status: string }>(
+/**
+ * The owner filter every content list applies: drops items whose owner the viewer blocked or was
+ * blocked by, and items whose owner is not active (suspended, deleted, or mid-deletion). Order
+ * is preserved. Pass `blocks` when the caller already loaded them for its own query filter.
+ * Single items use the same rules through `assertAudience` in access.ts.
+ */
+export async function withVisibleOwners<T>(
+  deps: Deps,
+  viewerUid: string | undefined,
   items: T[],
   ownerOf: (t: T) => string,
-  blocks: Set<string>,
-  users?: Map<string, UserItem>,
-): T[] {
+  blocks?: Set<string>,
+): Promise<T[]> {
+  if (items.length === 0) return items;
+  const [blocked, owners] = await Promise.all([
+    blocks ?? loadBlockSet(deps, viewerUid),
+    loadUsers(deps, items.map(ownerOf)),
+  ]);
   return items.filter((t) => {
     const owner = ownerOf(t);
-    if (blocks.has(owner)) return false;
-    const u = users?.get(owner);
-    if (users && (!u || u.status !== 'active')) return false;
-    return true;
+    return !blocked.has(owner) && owners.get(owner)?.status === 'active';
   });
 }

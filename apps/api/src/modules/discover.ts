@@ -9,7 +9,7 @@ import {
 import { Hono } from 'hono';
 import { type AppEnv, type Deps } from '../context';
 import type { ActivityItem, CircleItem, UserItem } from '../domain/model';
-import { activityViews, circleViews, kmBetween, loadBlockSet, userSummary } from '../domain/views';
+import { activityViews, circleViews, kmBetween, loadBlockSet, userSummary, withVisibleOwners } from '../domain/views';
 import { ApiError, badRequest } from '../lib/errors';
 import { rateLimit } from '../lib/guards';
 import { viewerOf } from '../http/middleware';
@@ -95,17 +95,17 @@ export function discoverRoutes(deps: Deps) {
 
     if (tokType === 'ACT') {
       const now = deps.now().toISOString();
-      const acts = ((await deps.table.batchGet(ids.map((id) => keys.activity(id)))) as ActivityItem[])
-        .filter((a) => a.status === 'scheduled' && a.visibility === 'public' && a.startsAt > now && !blocks.has(a.organizerId))
-        .sort(byDistance)
-        .slice(0, 30);
+      const upcoming = ((await deps.table.batchGet(ids.map((id) => keys.activity(id)))) as ActivityItem[]).filter(
+        (a) => a.status === 'scheduled' && a.visibility === 'public' && a.startsAt > now,
+      );
+      const acts = (await withVisibleOwners(deps, v.uid, upcoming, (a) => a.organizerId, blocks)).sort(byDistance).slice(0, 30);
       return c.json({ items: await activityViews(deps, v, acts) });
     }
     if (tokType === 'CIRCLE') {
-      const circles = ((await deps.table.batchGet(ids.map((id) => keys.circle(id)))) as CircleItem[])
-        .filter((ci) => ci.status === 'active' && !blocks.has(ci.ownerId))
-        .sort(byDistance)
-        .slice(0, 30);
+      const open = ((await deps.table.batchGet(ids.map((id) => keys.circle(id)))) as CircleItem[]).filter(
+        (ci) => ci.status === 'active',
+      );
+      const circles = (await withVisibleOwners(deps, v.uid, open, (ci) => ci.ownerId, blocks)).sort(byDistance).slice(0, 30);
       return c.json({ items: await circleViews(deps, v, circles) });
     }
     const users = ((await deps.table.batchGet(ids.map((id) => keys.user(id)))) as UserItem[])

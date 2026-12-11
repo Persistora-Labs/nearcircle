@@ -81,3 +81,13 @@ output "secret_parameter_names" {
   description = "SSM SecureString parameters the API reads at cold start."
   value       = [aws_ssm_parameter.cursor_secret.name, aws_ssm_parameter.ip_hash_salt.name]
 }
+
+output "purge_queue_url" {
+  description = "SQS queue the API sends account purges to (runbook: resume a pending purge)."
+  value       = aws_sqs_queue.purge.url
+}
+
+output "purge_dlq_url" {
+  description = "Dead-letter queue for account purges that failed repeatedly (runbook: redrive)."
+  value       = aws_sqs_queue.purge_dlq.url
+}

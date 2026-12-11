@@ -339,7 +339,8 @@ Notes
   one transaction and writes audit `account.create`. `ref`: a username from a share link; used only
   if it matches `^[a-z0-9._]{3,24}$` and names a live (not held) username; stored as `referredBy`
   on the private item. A non-JSON or empty body is accepted. Errors: `401` without a valid token,
-  `409 retry` on a creation race.
+  `409 retry` on a creation race, `409 deletion_pending` while this identity's previous account is
+  still being purged.
 - **`POST /me/onboarding`** body (`schemas.ts:69-78`):
 
   | Field | Type / constraint |
@@ -413,9 +414,11 @@ Notes
   reports filed and the contents of saved posts are not included.
 - **`DELETE /me`** — body `{ confirm }`; must equal the username (trimmed, case-insensitive), or the
   literal `delete` for accounts that never chose a username; otherwise `400` with
-  `fields.confirm`. Writes audit `account.delete`, then runs the purge synchronously inside the
-  request (see [Deletion and retention](../architecture/data-model.md#deletion-and-retention)).
-  Not idempotent and not rate limited.
+  `fields.confirm`. Writes audit `account.delete`, then tombstones the account (it is gone for
+  every reader from this point) and queues the purge, which runs and retries outside the request
+  (see [Account deletion](../architecture/data-model.md#account-deletion)). `503 unavailable` if
+  the purge could not be queued; the tombstone is then undone and nothing was removed. Not
+  idempotent and not rate limited.
 
 ### 3.2 Activities (`modules/activities.ts`)
 

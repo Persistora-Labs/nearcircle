@@ -50,8 +50,9 @@ async function assertAudience(
     loadBlockSet(deps, viewer?.uid),
     deps.table.get(keys.user(ownerId)) as Promise<UserItem | undefined>,
   ]);
+  // Same owner rule as withVisibleOwners (views.ts): blocked, suspended, deleted or being deleted.
   if (blocks.has(ownerId)) throw notFound();
-  if (!owner || owner.status === 'suspended') throw notFound();
+  if (!owner || owner.status !== 'active') throw notFound();
   if (visibility === 'circle') {
     if (!circleId || !(await activeMembership(deps, circleId, viewer?.uid))) throw notFound();
   }

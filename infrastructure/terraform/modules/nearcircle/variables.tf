@@ -153,6 +153,17 @@ variable "lambda_reserved_concurrency" {
   default     = null
 }
 
+variable "purge_max_receive_count" {
+  description = "Attempts at an account purge before its message moves to the dead-letter queue (alarmed). Each attempt keeps its progress, so more attempts finish larger accounts."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.purge_max_receive_count >= 2 && var.purge_max_receive_count <= 20
+    error_message = "purge_max_receive_count must be between 2 and 20."
+  }
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs retention for the Lambda and API access log groups."
   type        = number
@@ -275,7 +286,7 @@ variable "alarm_email" {
 }
 
 variable "alarms_enabled" {
-  description = "Create the CloudWatch alarms (about $1.20/month per environment)."
+  description = "Create the CloudWatch alarms (about $1.30/month per environment)."
   type        = bool
   default     = true
 }

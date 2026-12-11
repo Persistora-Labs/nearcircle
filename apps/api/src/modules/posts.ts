@@ -15,7 +15,7 @@ import { activeMembership, isModerator, loadCircle, queryOrigin, viewableActivit
 import { geoQuery } from '../domain/geoquery';
 import { geoAttrs, notify } from '../domain/indexing';
 import type { CommentItem, PostItem, UserItem } from '../domain/model';
-import { commentViews, loadBlockSet, loadUsers, postViews } from '../domain/views';
+import { commentViews, loadBlockSet, postViews, withVisibleOwners } from '../domain/views';
 import { MEDIA_KEY } from '../lib/media';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { audit, idempotent, newAccountFactor, rateLimit } from '../lib/guards';
@@ -228,7 +228,8 @@ export function postsRoutes(deps: Deps) {
     });
     const posts = (await deps.table.batchGet(page.items.map((s) => keys.post(String(s.postId))))) as PostItem[];
     const byId = new Map(posts.map((p) => [p.id, p]));
-    const ordered = page.items.map((s) => byId.get(String(s.postId))).filter((p): p is PostItem => Boolean(p));
+    const saved = page.items.map((s) => byId.get(String(s.postId))).filter((p): p is PostItem => Boolean(p));
+    const ordered = await withVisibleOwners(deps, v.uid, saved, (p) => p.authorId);
     const last = page.items[page.items.length - 1];
     return c.json({
       items: await postViews(deps, v, ordered),
@@ -426,8 +427,7 @@ export function postsRoutes(deps: Deps) {
       next = ids.length === size ? deps.cursors.encode('feed-interest', ids[ids.length - 1]!) : null;
     }
 
-    const users = await loadUsers(deps, posts.map((p) => p.authorId));
-    posts = posts.filter((p) => users.get(p.authorId)?.status === 'active');
+    posts = await withVisibleOwners(deps, viewer?.uid, posts, (p) => p.authorId, blocks);
     return c.json({ items: await postViews(deps, viewer, posts), cursor: next });
   });
 
@@ -437,10 +437,10 @@ export function postsRoutes(deps: Deps) {
     if (!/^[\p{L}\p{N}_]{2,40}$/u.test(tag)) throw badRequest('Invalid hashtag');
     const after = deps.cursors.decode<string>('tag', c.req.query('cursor'));
     const page = await deps.table.query({ pk: `TAG#${tag}`, forward: false, limit: 20, ...(after ? { sk: { lt: after } } : {}) });
-    const blocks = await loadBlockSet(deps, viewer?.uid);
-    const items = ((await deps.table.batchGet(page.items.map((i) => keys.post(String(i.postId))))) as PostItem[])
-      .filter((p) => p.status === 'published' && p.visibility === 'public' && !blocks.has(p.authorId))
+    const published = ((await deps.table.batchGet(page.items.map((i) => keys.post(String(i.postId))))) as PostItem[])
+      .filter((p) => p.status === 'published' && p.visibility === 'public')
       .sort((a, b) => b.id.localeCompare(a.id));
+    const items = await withVisibleOwners(deps, viewer?.uid, published, (p) => p.authorId);
     const last = page.items[page.items.length - 1];
     return c.json({
       items: await postViews(deps, viewer, items),

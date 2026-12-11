@@ -30,12 +30,23 @@ export interface IdentityAdmin {
   deleteIdentity(identity: { provider: string; subject: string }): Promise<void>;
 }
 
+/**
+ * Where account purges go after the tombstone is written: SQS in AWS, in-process locally.
+ * `enqueue` resolving means the purge will run (or already ran); throwing means it was not
+ * queued and the caller may undo the tombstone.
+ */
+export interface PurgeQueue {
+  readonly mode: 'sqs' | 'inline';
+  enqueue(uid: string): Promise<void>;
+}
+
 export interface Deps {
   config: Config;
   table: Table;
   cursors: CursorCodec;
   media: MediaStore;
   identityAdmin: IdentityAdmin;
+  purgeQueue: PurgeQueue;
   verifyToken: (token: string) => Promise<Identity>;
   now: () => Date;
 }

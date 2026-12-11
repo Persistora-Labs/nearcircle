@@ -4,10 +4,12 @@ import type { LambdaEvent } from 'hono/aws-lambda';
 import { createApp } from './app';
 import { loadConfig } from './config';
 import { awsDeps } from './deps';
+import { handlePurgeMessages, isSqsEvent, type SqsEvent } from './domain/purge-queue';
 
 /**
- * AWS Lambda entry point (API Gateway HTTP API, payload v2).
- * Secrets live in SSM Parameter Store (SecureString) and are read once per cold start.
+ * AWS Lambda entry point: API Gateway HTTP API (payload v2) requests, and account-purge
+ * messages from SQS (event source mapping on the same "live" alias, so deploys and rollbacks
+ * move both together). Secrets live in SSM Parameter Store (SecureString), read once per cold start.
  */
 async function init() {
   const env = { ...process.env };
@@ -29,12 +31,13 @@ async function init() {
       return event?.requestContext?.http?.sourceIp ?? 'unknown';
     },
   });
-  return handle(app);
+  return { deps, http: handle(app) };
 }
 
 const ready = init();
 
-export const handler = async (event: LambdaEvent, context: unknown) => {
-  const h = await ready;
-  return h(event, context as never);
+export const handler = async (event: LambdaEvent | SqsEvent, context: unknown) => {
+  const { deps, http } = await ready;
+  if (isSqsEvent(event)) return handlePurgeMessages(deps, event.Records);
+  return http(event as LambdaEvent, context as never);
 };

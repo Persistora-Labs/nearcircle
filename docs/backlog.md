@@ -54,12 +54,12 @@ Labels: `area:*`, `type:*` (feature, chore, security, docs, bug), `priority:p0`â
 
 Found while writing [the API spec](api/api-spec.md) and [data model](architecture/data-model.md).
 The clear correctness and privacy bugs from that review are fixed and covered by
-`apps/api/test/regressions.test.ts`. These remain:
+`apps/api/test/regressions.test.ts`. #32 (resumable account deletion) and #33 (owner filters on
+every read path) are fixed and covered by `apps/api/test/purge.test.ts` and
+`apps/api/test/owner-filters.test.ts`. These remain:
 
 | # | Title | Labels | Acceptance criteria |
 | --- | --- | --- | --- |
-| 32 | Make account deletion resumable | `area:api` `type:bug` `priority:p0` | Purge runs from a queue (SQS) after a tombstone is written first; a failure part-way is retried to completion; the identity cache cannot resurrect a deleted account; test simulates a failure between steps. |
-| 33 | Filter suspended and blocked owners on every read path | `area:safety` `type:bug` `priority:p0` | Tags, circle posts and activities, `/me/saved`, search and `/circles/nearby` apply the same owner filters as the feeds; one shared helper; tests per route. |
 | 34 | Idempotency: count quota after the replay check, scope keys to route and body | `area:api` `type:bug` `priority:p1` | A replay does not consume rate-limit quota; reusing a key with a different route or body â†’ `422`; failure to store the result does not allow a duplicate create. |
 | 35 | Global circle list pagination | `area:circles` `type:bug` `priority:p1` | `radius=global` never drops circles at a page boundary; cursor resumes after the last returned item; test with > 2 pages. |
 | 36 | Clean up search tokens on cancel/remove paths | `area:api` `type:bug` `priority:p2` | Account purge and moderation removal delete `TOK#` items for activities and circles, as cancel does. |

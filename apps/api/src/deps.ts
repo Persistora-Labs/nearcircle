@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { Config } from './config';
-import type { Deps, IdentityAdmin } from './context';
+import type { Deps, IdentityAdmin, PurgeQueue } from './context';
+import { inlinePurgeQueue, purgeMessage } from './domain/purge-queue';
 import { cognitoVerifier, devVerifier } from './lib/auth';
 import { CursorCodec } from './lib/cursor';
 import { LocalMediaStore, type MediaStore } from './lib/media';
@@ -13,15 +14,17 @@ const noopIdentityAdmin: IdentityAdmin = { deleteIdentity: async () => undefined
 export function localDeps(config: Config, dataDir: string): Deps & { table: MemoryTable } {
   if (config.stage !== 'local' && config.stage !== 'test') throw new Error('localDeps is for local development only');
   const table = new MemoryTable(join(dataDir, 'db.json'));
-  return {
+  const deps: Deps & { table: MemoryTable } = {
     config,
     table,
     cursors: new CursorCodec(config.cursorSecret),
     media: new LocalMediaStore(join(dataDir, 'media')),
     identityAdmin: noopIdentityAdmin,
+    purgeQueue: inlinePurgeQueue(() => deps),
     verifyToken: devVerifier(config.devJwtSecret!),
     now: () => new Date(),
   };
+  return deps;
 }
 
 /** AWS wiring. Imports are dynamic so local runs never load the AWS SDK. */
@@ -38,7 +41,22 @@ export async function awsDeps(config: Config): Promise<Deps> {
   const media: MediaStore = new S3MediaStore(config.mediaBucket);
   const idp = new cognito.CognitoIdentityProviderClient({ region: config.cognito.region });
   const poolId = config.cognito.userPoolId;
-  return {
+  let purgeQueue: PurgeQueue;
+  if (config.purgeQueueUrl) {
+    const sqs = await import('@aws-sdk/client-sqs');
+    const client = new sqs.SQSClient({});
+    const queueUrl = config.purgeQueueUrl;
+    purgeQueue = {
+      mode: 'sqs',
+      async enqueue(uid) {
+        await client.send(new sqs.SendMessageCommand({ QueueUrl: queueUrl, MessageBody: purgeMessage(uid) }));
+      },
+    };
+  } else {
+    // Code can reach an environment before its queue does (CI deploys, Terraform applies).
+    purgeQueue = inlinePurgeQueue(() => deps);
+  }
+  const deps: Deps = {
     config,
     table,
     cursors: new CursorCodec(config.cursorSecret),
@@ -52,7 +70,9 @@ export async function awsDeps(config: Config): Promise<Deps> {
         if (username) await idp.send(new cognito.AdminDeleteUserCommand({ UserPoolId: poolId, Username: username }));
       },
     },
+    purgeQueue,
     verifyToken: cognitoVerifier(config.cognito),
     now: () => new Date(),
   };
+  return deps;
 }
