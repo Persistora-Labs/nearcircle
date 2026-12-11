@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { newId } from '../src/lib/ids';
 import { keys } from '../src/store/keys';
 import { CARY, activityBody, setup } from './helpers';
 
 // Regression tests for issues found while writing docs/api/api-spec.md and docs/architecture/data-model.md.
+
+describe('ids', () => {
+  it('keeps ids for one timestamp in order while many other timestamps are issued in between', () => {
+    // Tests run on a fixed clock while every request also takes a real-clock request id. The fixed
+    // timestamp must stay monotonic however many real-clock ids come in between its uses.
+    const fixed = Date.parse('2031-01-01T00:00:00Z');
+    const ids = [newId(fixed)];
+    for (let i = 1; i <= 2000; i++) {
+      newId(fixed + 1000 + i);
+      if (i % 10 === 0) ids.push(newId(fixed));
+    }
+    expect([...ids].sort()).toEqual(ids);
+  });
+});
 
 describe('posts and comments', () => {
   it('replays a retried post with the same Idempotency-Key instead of flagging it as a duplicate', async () => {
