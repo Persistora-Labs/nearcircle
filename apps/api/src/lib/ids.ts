@@ -2,7 +2,11 @@ import { randomBytes } from 'node:crypto';
 
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'; // Crockford base32, lowercase
 
-/** Last random part issued per recent timestamp (bounded), so interleaved clocks stay monotonic. */
+/**
+ * Last random part issued per recently used timestamp, so interleaved clocks stay monotonic.
+ * Bounded, least recently used evicted first: a timestamp still in use is never dropped and
+ * re-randomized (which would sort its next id before the earlier ones half the time).
+ */
 const recent = new Map<number, number[]>();
 const RECENT_MAX = 64;
 
@@ -29,6 +33,8 @@ export function newId(now = Date.now()): string {
       }
       random[i] = 0;
     }
+    recent.delete(now); // re-insert to mark it most recently used
+    recent.set(now, random);
   } else {
     random = Array.from(randomBytes(16), (b) => b % 32);
     random[0] = random[0]! % 16; // headroom so increments never overflow
