@@ -136,21 +136,28 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   statement {
-    sid       = "ShipFunctionCode"
-    actions   = ["lambda:UpdateFunctionCode", "lambda:PublishVersion", "lambda:GetFunction"]
+    sid = "ShipFunctionCode"
+    actions = [
+      "lambda:UpdateFunctionCode",
+      "lambda:PublishVersion",
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+    ]
     resources = [aws_lambda_function.api.arn]
   }
 
   statement {
     sid       = "ReadFunctionVersions"
-    actions   = ["lambda:GetFunction"]
+    actions   = ["lambda:GetFunction", "lambda:GetFunctionConfiguration"]
     resources = ["${aws_lambda_function.api.arn}:*"]
   }
 
+  # Lambda authorizes alias actions against the unqualified function ARN
+  # (".../function:<name>"), not the alias ARN, so grant both.
   statement {
     sid       = "MoveLiveAlias"
     actions   = ["lambda:UpdateAlias", "lambda:GetAlias"]
-    resources = [aws_lambda_alias.live.arn]
+    resources = [aws_lambda_function.api.arn, aws_lambda_alias.live.arn]
   }
 }
 

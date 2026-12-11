@@ -146,8 +146,10 @@ From `apps/api/src/config.ts` and `lambda.ts`: `STAGE`, `AUTH_MODE=cognito`,
   - Permissions:
     - `s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on the web bucket;
     - `cloudfront:CreateInvalidation` on this distribution;
-    - `lambda:UpdateFunctionCode`, `PublishVersion` and `GetFunction` on this function;
-    - `lambda:UpdateAlias` and `GetAlias` on its `live` alias.
+    - `lambda:UpdateFunctionCode`, `PublishVersion`, `GetFunction` and
+      `GetFunctionConfiguration` on this function;
+    - `lambda:UpdateAlias` and `GetAlias` on this function and its `live` alias (Lambda checks
+      alias actions against the function's own ARN).
   - CI never runs Terraform and has no other access.
 
 ## Secrets: what they are and how to supply them
