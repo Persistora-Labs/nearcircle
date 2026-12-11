@@ -14,7 +14,7 @@ import { queryAll } from '../domain/accounts';
 import { activeMembership, isModerator, loadCircle, queryOrigin, viewableActivity, viewablePost } from '../domain/access';
 import { geoQuery } from '../domain/geoquery';
 import { geoAttrs, notify } from '../domain/indexing';
-import type { CommentItem, PostItem, UserItem } from '../domain/model';
+import type { CommentItem, MemberItem, PostItem, UserItem } from '../domain/model';
 import { commentViews, loadBlockSet, postViews, withVisibleOwners } from '../domain/views';
 import { MEDIA_KEY } from '../lib/media';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
@@ -229,7 +229,17 @@ export function postsRoutes(deps: Deps) {
     const posts = (await deps.table.batchGet(page.items.map((s) => keys.post(String(s.postId))))) as PostItem[];
     const byId = new Map(posts.map((p) => [p.id, p]));
     const saved = page.items.map((s) => byId.get(String(s.postId))).filter((p): p is PostItem => Boolean(p));
-    const ordered = await withVisibleOwners(deps, v.uid, saved, (p) => p.authorId);
+    const owned = await withVisibleOwners(deps, v.uid, saved, (p) => p.authorId);
+    // Saving grants no access: keep only what viewablePost would still show (published, and
+    // circle-only posts while the viewer is an active member). One BatchGet for the memberships.
+    const memberships = (await deps.table.batchGet(
+      owned.flatMap((p) => (p.visibility === 'circle' && p.circleId ? [keys.circleMember(p.circleId, v.uid)] : [])),
+    )) as MemberItem[];
+    const activeIn = new Set(memberships.filter((m) => m.status === 'active').map((m) => m.circleId));
+    const ordered = owned.filter(
+      (p) => p.status === 'published' && (p.visibility === 'public' || (p.circleId !== null && activeIn.has(p.circleId))),
+    );
+    // The cursor follows the raw page, so filtered-out saves never cause later ones to be skipped.
     const last = page.items[page.items.length - 1];
     return c.json({
       items: await postViews(deps, v, ordered),

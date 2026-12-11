@@ -539,9 +539,14 @@ Notes
 - **`DELETE /posts/:id/reaction`** — always `200`; no visibility check.
 - **`PUT /posts/:id/save`** — post must be viewable; re-saving moves it to the top of
   `GET /me/saved`. **`DELETE /posts/:id/save`** always `200`.
-- **`GET /me/saved`** — newest save first. Returns the saved posts as they are now: removed or
-  hidden posts appear with blanked body; posts by blocked or suspended authors, and posts in
-  private circles the caller has since left, are **not** filtered out.
+- **`GET /me/saved`** — newest save first. Saving grants no access: the list applies the audience
+  rules of `GET /posts/:id` to every saved post, without its author and admin exceptions. Dropped
+  from the list: posts that are not `published` (removed or hidden), posts whose author is blocked
+  (either direction) or not `active` (suspended, deleted or being deleted), and
+  `visibility: "circle"` posts unless the caller is an active member of that circle now (so posts
+  in a private circle the caller has left disappear). The save records are kept. Filtering
+  happens after the page is read and the cursor follows the unfiltered page, so a page can hold
+  fewer than 20 items (even none) while `cursor` is not `null`.
 - **Comments `GET`** — the parent must be viewable (rules of `GET /posts/:id` /
   `GET /activities/:id`, `404` otherwise). Oldest first. Comments by blocked users (either
   direction) are omitted; removed/hidden comments are returned as `removed: true` with empty body.

@@ -183,4 +183,35 @@ describe('profiles and circles', () => {
     await t.table.update(keys.circle(circle.body.circle.id), { set: { status: 'hidden' } });
     expect((await t.call('GET', `/v1/circles/${circle.body.circle.id}/posts`)).status).toBe(404);
   });
+
+  it('drops saved posts the saver can no longer open: private-circle posts after leaving, and unpublished posts', async () => {
+    const t = setup();
+    const owner = await t.user('private_host');
+    const member = await t.user('private_saver');
+    const circle = await t.call('POST', '/v1/circles', {
+      token: owner.token,
+      body: { name: 'Cary Night Owls', description: 'Members only', visibility: 'private', interests: ['hiking'], rules: [], location: { cell: CARY, areaLabel: 'Cary, NC' } },
+    });
+    const circleId = circle.body.circle.id;
+    expect((await t.call('POST', `/v1/circles/${circleId}/join`, { token: member.token })).body.membership).toBe('pending');
+    expect((await t.call('POST', `/v1/circles/${circleId}/members/${member.id}/approve`, { token: owner.token })).status).toBe(200);
+
+    const secret = await t.call('POST', '/v1/posts', { token: owner.token, body: { body: 'Members-only gate code is on the board', circleId } });
+    const open = await t.call('POST', '/v1/posts', { token: owner.token, body: { body: 'Public trail cleanup this Sunday' } });
+    const later = await t.call('POST', '/v1/posts', { token: owner.token, body: { body: 'Reported post awaiting review' } });
+    for (const p of [secret, open, later]) {
+      expect(p.status).toBe(201);
+      expect((await t.call('PUT', `/v1/posts/${p.body.post.id}/save`, { token: member.token })).status).toBe(200);
+    }
+    expect((await t.call('GET', '/v1/me/saved', { token: member.token })).body.items).toHaveLength(3);
+
+    await t.table.update(keys.post(later.body.post.id), { set: { status: 'hidden' } });
+    await t.call('DELETE', `/v1/circles/${circleId}/join`, { token: member.token });
+    expect((await t.call('GET', `/v1/posts/${secret.body.post.id}`, { token: member.token })).status).toBe(404);
+
+    const saved = await t.call('GET', '/v1/me/saved', { token: member.token });
+    expect(saved.status).toBe(200);
+    expect(saved.body.items.map((p: { id: string }) => p.id)).toEqual([open.body.post.id]);
+    expect(JSON.stringify(saved.body)).not.toContain('gate code');
+  });
 });
