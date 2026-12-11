@@ -7,6 +7,8 @@ name: Deploy
 #              COGNITO_PROVIDERS (e.g. "Google,SignInWithApple"; only providers configured on the pool)
 #   (values come from `terraform output`; none of them are secrets)
 #   production: add required reviewers so every production deploy needs approval.
+# Automatic staging deploys after CI also need the repository variable STAGING_AUTO_DEPLOY=true
+# (Settings → Secrets and variables → Actions → Variables). Until it is set, the job is skipped on push.
 
 on:
   workflow_run:
@@ -27,10 +29,13 @@ permissions:
 
 jobs:
   deploy:
-    # Staging deploys automatically after CI passes on main; production only on manual dispatch.
+    # Staging deploys automatically after CI passes on main (once STAGING_AUTO_DEPLOY is true);
+    # production only on manual dispatch. Environment variables are not visible here, so the
+    # per-environment DEPLOY_ENABLED check stays a step below.
     if: >-
       (github.event_name == 'workflow_dispatch') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       vars.STAGING_AUTO_DEPLOY == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'staging' }}

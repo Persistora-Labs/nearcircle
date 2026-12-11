@@ -13,7 +13,7 @@ Labels: `area:*`, `type:*` (feature, chore, security, docs, bug), `priority:p0`â
 | 3 | Bootstrap Terraform state bucket and apply `envs/account` | `area:infra` `priority:p0` | Budget alerts arrive at the alert email (tested); anomaly monitor active; GitHub OIDC provider exists. |
 | 4 | Apply `envs/staging` | `area:infra` `priority:p0` | All outputs populated; staging site returns 401 without basic auth and 200 with it. |
 | 5 | Configure Google and Apple identity providers | `area:auth` `priority:p0` | Sign-in works for both on staging; Apple private relay email handled; the `COGNITO_PROVIDERS` repository variable lists them so the buttons appear. |
-| 6 | Enable the staging deploy pipeline | `area:ci` `priority:p0` | `DEPLOY_ENABLED=true`; a push to `main` deploys; the smoke test passes; a rollback was exercised once. |
+| 6 | Enable the staging deploy pipeline | `area:ci` `priority:p0` | `DEPLOY_ENABLED=true` in the `staging` environment and `STAGING_AUTO_DEPLOY=true` on the repository; a push to `main` deploys; the smoke test passes; a rollback was exercised once. |
 | 7 | Verify `DynamoTable` against real DynamoDB | `area:api` `type:test` `priority:p0` | Integration suite runs against a staging table (opt-in job); conditions, transactions, GSIs and TTL behave like `MemoryTable`. |
 | 8 | Verify the Cognito token path end-to-end | `area:auth` `type:test` `priority:p0` | Access-token verification, `/v1/session` account creation, onboarding and deletion (incl. Cognito user removal) verified on staging. |
 | 9 | Security headers and CSP check on staging | `type:security` `priority:p0` | securityheaders-style scan shows HSTS, CSP, nosniff, frame-ancestors; no CSP violations in normal flows. |

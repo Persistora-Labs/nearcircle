@@ -6,8 +6,8 @@
 
 | Trigger | Environment | Gate |
 | --- | --- | --- |
-| Push to `main` (after CI passes) | staging | Runs only when the repo variable `DEPLOY_ENABLED` is `true` in the `staging` environment |
-| Manual "Run workflow" with `environment: production` | production | GitHub environment `production` requires a reviewer's approval |
+| Push to `main` (after CI passes) | staging | Skipped unless the repository variable `STAGING_AUTO_DEPLOY` is `true`; then fails fast unless the `staging` environment variable `DEPLOY_ENABLED` is `true` |
+| Manual "Run workflow" with `environment: production` | production | Environment variable `DEPLOY_ENABLED` must be `true`, and GitHub environment `production` requires a reviewer's approval |
 
 Steps the workflow runs:
 
