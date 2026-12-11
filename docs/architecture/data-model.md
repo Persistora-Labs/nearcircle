@@ -117,7 +117,7 @@ have none).
 
 | # | Entity | Type | `pk` | `sk` | Index entries (pk → sk) | TTL | Written by |
 |---|---|---|---|---|---|---|---|
-| 1 | User profile | `user` | `USER#<uid>` | `PROFILE` | gsi1 `GEO4#PERSON#<cell[0:4]>` → `<cell[0:5]>#<uid>` only while discoverable, onboarded, active and located (`domain/indexing.ts:23-31`) | – | `POST /session`, onboarding, `PATCH /me`, location, settings, follow counters, admin status, purge (tombstone) |
+| 1 | User profile | `user` | `USER#<uid>` | `PROFILE` | gsi1 `GEO4#PERSON#<cell[0:4]>` → `<cell[0:5]>#<uid>` only while discoverable, onboarded, active and located (`domain/indexing.ts:23-31`); gsi3 `PURGES#PENDING` → `<purgeRequestedAt>#<uid>` only between the deletion tombstone and the end of the purge | – | `POST /session`, onboarding, `PATCH /me`, location, settings, follow counters, admin status, purge (tombstone) |
 | 2 | Private account data | `private` | `USER#<uid>` | `PRIVATE` | – | – | `POST /session`, onboarding |
 | 3 | Identity mapping | `identity` | `IDP#<provider>#<subject>` | `IDP` | – | – | `POST /session` |
 | 4 | Username reservation / hold | `username` | `USERNAME#<lowercase name>` | `USERNAME` | – | only the post-deletion hold: now + 30 d | onboarding; purge |
@@ -405,7 +405,7 @@ the first bucket ≥ the value (`"Within 5 mi"`), or `"100+ mi"` / `"150+ km"` b
 | Leave circle; remove member | delete membership, ADD `memberCount −1` if it was active | **none** | `circles.ts:239-242,294-297` |
 | Approve request | update membership to active (moves gsi3 list), ADD `memberCount +1` | membership `status = pending` | `circles.ts:275-282` |
 | Create report | put report_ref, put report | report_ref not exists | `modules/safety.ts:88-110` |
-| Purge steps | per joined activity, per membership, per follow edge, per reaction, owner hand-over | follower/followee counter updates require the user item to exist; on failure the edge alone is deleted | `domain/accounts.ts:66-131` |
+| Purge steps | per joined activity, per membership, per follow edge, per reaction, owner hand-over | hand-over conditional on the circle's `ownerId`; follower/followee counter updates require the user item to exist, and only that condition failure falls back to deleting the edge alone | `domain/accounts.ts` |
 
 ### Other conditional writes
 
@@ -472,35 +472,49 @@ No other item has a TTL.
 
 ### Account deletion
 
-`DELETE /v1/me` writes the `account.delete` audit event, then calls `purgeAccount` inline in the
-request (`modules/users.ts:521-531`, `domain/accounts.ts:25-176`). The code comment says this
-becomes a queue-driven worker "at scale"; no such worker exists in the repository.
+Two steps (`domain/accounts.ts`, `domain/purge-queue.ts`, `modules/users.ts` `DELETE /me`):
 
-| Step | Action | Lines |
+1. **Tombstone, in the request.** After the `account.delete` audit event, `tombstoneAccount` makes
+   one conditional update of the profile (`status` must still be what was read): `status:
+   deleted`, `purgeRequestedAt`, gsi3 `PURGES#PENDING` → `<requestedAt>#<uid>`, and the people
+   index (gsi1) removed. From this write on, the auth middleware resolves the identity to no
+   account (its per-instance identity cache re-reads the profile on every hit, so it cannot
+   resurrect it), every content list drops the account's content (`withVisibleOwners`), single
+   items 404 (`assertAudience`), profiles 404, and admins cannot reinstate it (`setUserStatus` is
+   conditional on `status <> deleted`). `POST /session` with the same identity answers `409
+   deletion_pending` until the purge removes the identity mapping.
+2. **Purge, from the queue.** `deps.purgeQueue.enqueue(uid)` sends `{"type":"account.purge","uid"}`
+   to SQS in AWS (`PURGE_QUEUE_URL`), or runs the purge in-process locally, in tests, and in AWS
+   before the queue exists. If sending fails, the tombstone is undone (conditional on the same
+   `purgeRequestedAt`) and the request returns `503`; nothing was purged. The API function
+   consumes the queue through its `live` alias (batch size 1, at most 2 concurrent, partial batch
+   failures); a failed attempt is retried after the visibility timeout, and after 10 attempts the
+   message moves to the dead-letter queue, which is alarmed.
+
+`purgeAccount` refuses accounts without a tombstone (`not-requested`) and returns
+`already-purged` once the final write has happened, so redelivered messages are harmless. Every
+step is idempotent and leaves nothing a later step needs, so re-running it after a failure at any
+point completes the purge (`apps/api/test/purge.test.ts` injects a failure at every side effect
+in turn):
+
+| Step | Action | Why it is safe to repeat |
 |---|---|---|
-| 1 | Load user and private items | 28-31 |
-| 2 | Posts (gsi3 `POSTS`): set `status: removed`, `body: ''`, `hashtags: []`, `imageKeys: []`, remove all gsi1–gsi5 attributes (`writeAll`); collect image keys | 33-42 |
-| 3 | Comments (gsi3 `COMMENTS`): `status: removed`, `body: ''`, remove gsi3 (`writeAll`) | 44-52 |
-| 4 | Organized activities (gsi3 `ORGANIZED`): `status: cancelled`, remove all gsi attributes (`writeAll`); search tokens are not deleted | 54-62 |
-| 5 | Joined activities (gsi3 `JOINED`, includes organized ones): per item, delete participant + `participantCount −1` | 64-72 |
-| 6 | Memberships (gsi3 `CIRCLES` and `CIRCLE_REQUESTS`): if owner, hand ownership to an active moderator (the first in key order), else the earliest-joined active member; if none, set the circle `archived`, strip its indexes and delete its tokens. Then delete the membership (+ `memberCount −1` if active) | 74-104 |
-| 7 | Follow edges in both directions with counter updates | 106-121 |
-| 8 | Reactions: delete + counter decrements | 123-131 |
-| 9 | One `writeAll`: delete every item in `USER#<uid>` except `PROFILE` (private item, saves, blocks, notifications), blocks others placed on this user, USER tokens, and — last — the identity mapping | 132-140 |
-| 10 | Put the username hold (`uid: null`, `releasedAt`, `ttl` + 30 d) | 142-151 |
-| 11 | Overwrite the profile with a tombstone: empty username/displayName/bio, no avatar/interests/area/cell, `status: deleted`, `role: user`, `onboarded: false`, zero counts; keeps `settings`, `createdAt`; adds `deletedAt`; no index attributes, no tokens | 153-172 |
-| 12 | Delete the identity at the identity provider (Cognito `AdminDeleteUser`, looked up by `sub`; no-op locally) | 174, `deps.ts:46-53` |
-| 13 | Delete avatar and post images from the media store (errors ignored) | 175 |
+| 1 | Posts (gsi3 `POSTS`): delete their images, then `status: removed`, `body: ''`, `hashtags: []`, `imageKeys: []`, remove all gsi1–gsi5 attributes | Images go before the keys are cleared; stripped posts leave the list |
+| 2 | Comments (gsi3 `COMMENTS`): `status: removed`, `body: ''`, remove gsi3 | Done comments leave the list |
+| 3 | Organized activities (gsi3 `ORGANIZED`): `status: cancelled`, remove all gsi attributes; search tokens are not deleted (backlog #36) | Done activities leave the list |
+| 4 | Joined activities (gsi3 `JOINED`): per item, delete participant + `participantCount −1` in one transaction | Atomic; done items leave the list |
+| 5 | Memberships (gsi3 `CIRCLES`, `CIRCLE_REQUESTS`): if owner and the circle's `ownerId` is still this account, hand ownership to an active moderator, else the earliest-joined active member (conditional on `ownerId`), or archive the circle and delete its tokens if nobody is left. Then delete the membership (+ `memberCount −1` if active) | A finished hand-over is skipped, so a retry never makes a second owner |
+| 6 | Follow edges both ways with counter updates; if the other account is gone, the edge alone is deleted. Any other error fails the attempt | Atomic per edge; done edges leave the lists |
+| 7 | Reactions: delete + counter decrements | Atomic per reaction |
+| 8 | Sign-in identity, read from the private item: delete at the identity provider (Cognito `AdminDeleteUser` by `sub`; a missing user is a no-op), then the identity mapping (conditional on `uid`). Skipped if the mapping already belongs to a newer account of the same person | Runs before the private item is deleted, so a retry still knows which identity to remove |
+| 9 | One `writeAll`: USER search tokens, blocks others placed on this account, and every item in `USER#<uid>` except `PROFILE` (private item, saves, blocks, notifications) | Deletes are idempotent |
+| 10 | Delete the avatar from the media store | Idempotent; the key stays on the profile until step 12 |
+| 11 | Put the username hold (`uid: null`, `releasedAt`, `ttl` + 30 d) | Same item each time |
+| 12 | Overwrite the profile with the final record: empty username/displayName/bio, no avatar/interests/area/cell, `status: deleted`, `role: user`, `onboarded: false`, zero counts; keeps `settings`, `createdAt`; `deletedAt` = the request time; no index attributes, tokens, `purgeRequestedAt` or pending-list entry | Marks completion |
 
-Failure behaviour: every `queryAll` is capped at 10,000 items per list, so larger lists are only
-partly processed. Steps 2–9 are re-runnable: items already processed drop out of the gsi3 lists,
-and the account remains signed-in-able until the identity mapping is deleted in the last chunk of
-step 9. A failure **after** that chunk and before step 11 leaves a partly purged account with
-`status: active` that its owner can no longer reach (the next sign-in creates a new account
-because the mapping is gone), with no API path to resume the purge. A failure at step 12 returns
-500 after the account is already tombstoned. Post image keys are cleared from the items in step 2
-but the files are deleted only in step 13, so a failure anywhere in between leaves those images
-in the media store with no remaining reference.
+Every `queryAll` is capped at 10,000 items per list; a larger list is finished by the next
+attempt. Content written by a request already in flight when the tombstone lands is hidden by the
+owner filters even if the purge listed its parent before it existed.
 
 ### What is removed and what is kept after account deletion
 
@@ -565,7 +579,7 @@ target is resolved.
 | Per-item counters | `rc_*`/`reactionTotal` on a viral post, `memberCount` on a large circle, `participantCount` (bounded at 500). | Single-item write rate. |
 | `/feed?type=following` | 1–2 queries for follow edges + 1 gsi3 query per author (the caller plus at most 400 followees, because the 300 cap is checked after each 200-item page) on every page. | Read amplification grows with followees; the 300-followee cap also silently drops authors. |
 | `loadBlockSet` | 2 queries (≤ 1000 rows each) on almost every read path, plus 1–2 point reads in the auth middleware per authenticated request. | Constant per-request overhead. |
-| Inline account export / purge | `queryAll` up to 10,000 items per list inside a single request. | Long request times; very large exports risk exceeding Lambda/API Gateway response limits; the purge can time out midway (see failure behaviour above). |
+| Inline account export | `queryAll` up to 10,000 items per list inside a single request. | Long request times; very large exports risk exceeding Lambda/API Gateway response limits. (The purge runs from SQS and resumes across attempts.) |
 
 ### Item size
 
@@ -586,9 +600,8 @@ the global/geo partitions grow in item count, not item size.
 - **Search**: the two-character token partitions and first-100 prefix reads do not scale in result
   quality; a dedicated search service or longer prefix partitions would be needed.
 - **Counters**: sharded or stream-aggregated counters for hot posts, circles and accounts.
-- **Asynchronous account purge and export** (the code comment already plans a queue worker),
-  with resumable progress tracking, so failures after the identity deletion cannot strand an
-  account.
+- **Asynchronous account export** (the purge already runs from a queue and resumes after
+  failures).
 - **Index maintenance via streams** instead of `writeAll` in the request path, removing the
   partial-failure windows listed in [Write paths](#write-paths) and cleaning orphan tokens.
 - **Caching** of block sets and profile lookups, which are read on almost every request.

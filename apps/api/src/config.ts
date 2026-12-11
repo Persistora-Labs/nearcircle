@@ -19,6 +19,8 @@ export interface Config {
   mediaBaseUrl: string;
   tableName: string | null;
   mediaBucket: string | null;
+  /** SQS queue for account purges. Unset: purges run inline (local, tests, or before the queue exists). */
+  purgeQueueUrl: string | null;
 }
 
 const required = (env: NodeJS.ProcessEnv, name: string): string => {
@@ -58,5 +60,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mediaBaseUrl: env.MEDIA_BASE_URL ?? 'http://localhost:8787/media',
     tableName: env.TABLE_NAME ?? null,
     mediaBucket: env.MEDIA_BUCKET ?? null,
+    purgeQueueUrl: env.PURGE_QUEUE_URL || null,
   };
 }

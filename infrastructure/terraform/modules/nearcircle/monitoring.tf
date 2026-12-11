@@ -1,5 +1,6 @@
 # Small alarm set: each standard alarm costs about $0.10 per metric per month; the DynamoDB
-# alarm uses metric math over 8 metrics (about $0.80). Total about $1.20/month/environment.
+# alarm uses metric math over 8 metrics (about $0.80); the purge DLQ alarm is in queue.tf.
+# Total about $1.30/month/environment.
 # The SNS topic is unencrypted on purpose: CloudWatch cannot publish to a topic that uses the
 # AWS managed SNS key, and alarm notifications carry no user data.
 

@@ -108,10 +108,11 @@ The environment roots derive the OIDC provider ARN from the current account. Set
 | Edge | CloudFront (PriceClass_100, HTTP/2+3, IPv6). Default behavior -> web bucket with a viewer-request function: SPA fallback, plus Basic Auth on staging. `/media/*` -> media bucket with a function that validates the key and strips `/media`. Response headers policies (below). |
 | API | HTTP API with CORS for the site origin(s), `$default` route -> Lambda proxy (payload 2.0) on alias `live`, `$default` stage with throttling and JSON access logs |
 | Compute | Lambda `nearcircle-<env>-api`: nodejs22.x, arm64, 512 MB, 10 s, no VPC, X-Ray off. Created from a placeholder zip; alias `live`; log group (30 days production / 14 days staging) |
+| Queue | SQS `nearcircle-<env>-account-purge` (SSE-SQS, visibility 6x the function timeout, 4-day retention) with dead-letter queue `-account-purge-dlq` (14 days, 10 attempts, redrive limited to the purge queue). Lambda SQS trigger on alias `live`: batch 1, at most 2 concurrent, partial batch failures. See `queue.tf` and the [deletion runbook](../../docs/runbooks/account-deletion-and-data-requests.md). |
 | Secrets | SSM SecureString `/nearcircle/<env>/cursor-secret` and `/nearcircle/<env>/ip-hash-salt` (generated) |
 | Identity | Cognito user pool (email username, case-insensitive, email verification, 12+ char password with all classes, deletion protection in production, threat protection off), public app client (code + PKCE, `openid email profile`, token revocation, no user-existence errors), Google/Apple IdPs when configured, hosted UI domain |
 | IAM | Lambda execution role (least privilege, below) and the GitHub deploy role |
-| Monitoring | SNS topic + optional email subscription. Alarms: Lambda Errors, Throttles, p95 Duration; API 5xx; DynamoDB ThrottledRequests + SystemErrors (one metric-math alarm) |
+| Monitoring | SNS topic + optional email subscription. Alarms: Lambda Errors, Throttles, p95 Duration; API 5xx; DynamoDB ThrottledRequests + SystemErrors (one metric-math alarm); account-purge dead-letter queue not empty |
 | DNS (optional) | ACM cert (site, `api.`, `auth.`) with DNS validation, A/AAAA alias for the site, A alias for `api.` (regional custom domain) and `auth.` (Cognito custom domain), SES domain identity with Easy DKIM |
 
 ### Lambda environment
@@ -119,7 +120,8 @@ The environment roots derive the OIDC provider ARN from the current account. Set
 From `apps/api/src/config.ts` and `lambda.ts`: `STAGE`, `AUTH_MODE=cognito`,
 `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`, `TABLE_NAME`, `MEDIA_BUCKET`,
 `ALLOWED_ORIGINS` (site origin, plus `http://localhost:5173` on staging),
-`PUBLIC_BASE_URL` (= `site_url`), `MEDIA_BASE_URL` (= `site_url` + `/media`), and
+`PUBLIC_BASE_URL` (= `site_url`), `MEDIA_BASE_URL` (= `site_url` + `/media`),
+`PURGE_QUEUE_URL` (account purges; without it the API purges in-process), and
 `SECRET_PARAMETERS` (the two SSM names). At cold start, `lambda.ts` maps the two SSM names to
 `CURSOR_SECRET` and `IP_HASH_SALT`.
 
@@ -135,6 +137,8 @@ From `apps/api/src/config.ts` and `lambda.ts`: `STAGE`, `AUTH_MODE=cognito`,
   - `ssm:GetParameters` on the two parameters. The AWS managed `aws/ssm` key needs no
     `kms:Decrypt` grant.
   - `cognito-idp:ListUsers` and `AdminDeleteUser` on this pool (account deletion).
+  - `sqs:SendMessage` on the purge queue (`DELETE /me`), and `sqs:ReceiveMessage`,
+    `DeleteMessage` and `GetQueueAttributes` on it for the SQS trigger.
 - **Deploy role** `nearcircle-<env>-github-deploy`:
   - Trust: only the account's GitHub OIDC provider, with `aud = sts.amazonaws.com` and
     `sub = repo:Persistora-Labs@364960938/nearcircle@1492153283:environment:<env>`.
@@ -297,9 +301,9 @@ Costs are approximate us-east-1 list prices; verify current pricing. At low traf
 account should cost a few dollars a month.
 
 - **Fixed costs**
-  - **CloudWatch alarms:** about $1.20/month per environment, about $2.40 for both. The
-    alarms are Errors, Throttles, p95 Duration, API 5xx, plus one DynamoDB metric-math alarm
-    over 8 metrics. Set `alarms_enabled = false` to drop them.
+  - **CloudWatch alarms:** about $1.30/month per environment, about $2.60 for both. The
+    alarms are Errors, Throttles, p95 Duration, API 5xx, purge DLQ, plus one DynamoDB
+    metric-math alarm over 8 metrics. Set `alarms_enabled = false` to drop them.
   - **Route 53:** the hosted zone is $0.50/month, only with `manage_dns`. The zone is
     pre-existing and not created here.
 - **Usage-based** (about $0 when idle)
@@ -309,6 +313,9 @@ account should cost a few dollars a month.
   - **CloudFront:** the always-free tier covers 1 TB and 10M requests per month; CloudFront
     Functions get 2M free invocations.
   - **S3:** storage and requests.
+  - **SQS:** an idle Lambda SQS trigger keeps long-polling the purge queue. Those requests
+    count against the 1M-requests/month free tier (per account), then cost $0.40 per million.
+    Expect cents per month at most.
   - **CloudWatch Logs:** about $0.50/GB ingested; retention is 14/30 days.
   - **SES:** about $0.10 per 1,000 emails, if used.
 - **Cognito.** The tier defaults to **LITE**:

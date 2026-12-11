@@ -61,3 +61,11 @@ output "cloudfront_domain_name" {
 output "alarm_topic_arn" {
   value = module.nearcircle.alarm_topic_arn
 }
+
+output "purge_queue_url" {
+  value = module.nearcircle.purge_queue_url
+}
+
+output "purge_dlq_url" {
+  value = module.nearcircle.purge_dlq_url
+}

@@ -71,6 +71,20 @@ data "aws_iam_policy_document" "lambda" {
     actions   = ["cognito-idp:ListUsers", "cognito-idp:AdminDeleteUser"]
     resources = [aws_cognito_user_pool.this.arn]
   }
+
+  # apps/api/src/deps.ts: DELETE /me queues the purge. queue.tf: the SQS trigger on this
+  # function receives and deletes purge messages with this role.
+  statement {
+    sid       = "QueueAccountPurge"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.purge.arn]
+  }
+
+  statement {
+    sid       = "ConsumeAccountPurges"
+    actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+    resources = [aws_sqs_queue.purge.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "lambda" {

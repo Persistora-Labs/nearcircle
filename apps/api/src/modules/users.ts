@@ -9,7 +9,7 @@ import {
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { type AppEnv, type Deps, parse } from '../context';
-import { purgeAccount, queryAll } from '../domain/accounts';
+import { queryAll, tombstoneAccount } from '../domain/accounts';
 import { notify, peopleIndexUpdate, tokenDiff, tokenPuts, userTokens, writeAll } from '../domain/indexing';
 import type { ActivityItem, PostItem, PrivateItem, UserItem } from '../domain/model';
 import {
@@ -113,8 +113,15 @@ export function usersRoutes(deps: Deps) {
         { put: priv },
       ]);
     } catch (e) {
-      if (isConditionFailed(e)) throw conflict('Account is being created, try again', 'retry');
-      throw e;
+      if (!isConditionFailed(e)) throw e;
+      // The identity is taken. Either a parallel first sign-in, or this person's previous account
+      // is tombstoned and its purge has not removed the identity mapping yet.
+      const mapping = await deps.table.get(keys.identity(identity.provider, identity.subject));
+      const previous = mapping ? ((await deps.table.get(keys.user(String(mapping.uid)))) as UserItem | undefined) : undefined;
+      if (previous?.status === 'deleted') {
+        throw conflict('Your previous account is still being deleted. Try again in a few minutes.', 'deletion_pending');
+      }
+      throw conflict('Account is being created, try again', 'retry');
     }
     await audit(deps, { actor: uid, action: 'account.create', ip: clientIp(c), meta: { provider: identity.provider, referred: Boolean(referredBy) } });
     return c.json({ me: meView(deps, user), created: true }, 201);
@@ -532,7 +539,16 @@ export function usersRoutes(deps: Deps) {
       throw badRequest('Type your username to confirm', { confirm: `Type ${expected} to confirm` });
     }
     await audit(deps, { actor: v.uid, action: 'account.delete', ip: clientIp(c) });
-    await purgeAccount(deps, v.uid);
+    // Tombstone first: from here the account is gone for every reader. The purge runs from the
+    // queue and is retried until it completes (domain/accounts.ts).
+    const tombstone = await tombstoneAccount(deps, v.uid);
+    try {
+      await deps.purgeQueue.enqueue(v.uid);
+    } catch (e) {
+      console.error(JSON.stringify({ level: 'error', msg: 'could not queue account purge; tombstone undone', uid: v.uid, error: String(e) }));
+      await tombstone.undo();
+      throw new ApiError(503, 'unavailable', 'We could not delete your account just now. Nothing was removed. Please try again.');
+    }
     return c.json({ deleted: true });
   });
 

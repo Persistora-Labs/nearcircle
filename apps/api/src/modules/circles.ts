@@ -8,7 +8,7 @@ import { queryAll } from '../domain/accounts';
 import { geoQuery } from '../domain/geoquery';
 import { geoAttrs, notify, tokenPuts } from '../domain/indexing';
 import type { ActivityItem, CircleItem, MemberItem, PostItem, UserItem } from '../domain/model';
-import { activityViews, circleViews, loadBlockSet, loadUsers, postViews, userSummary } from '../domain/views';
+import { activityViews, circleViews, loadBlockSet, loadUsers, postViews, userSummary, withVisibleOwners } from '../domain/views';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { audit, idempotent, newAccountFactor, rateLimit } from '../lib/guards';
 import { newId } from '../lib/ids';
@@ -131,6 +131,8 @@ export function circlesRoutes(deps: Deps) {
       items = res.items as CircleItem[];
       next = res.next ? deps.cursors.encode('circles', res.next) : null;
     }
+    // After the cursor is fixed, so hidden owners shorten a page without moving the cursor.
+    items = await withVisibleOwners(deps, viewer?.uid, items, (ci) => ci.ownerId);
     items.sort((a, b) => b.memberCount - a.memberCount);
     return c.json({ items: await circleViews(deps, viewer, items), cursor: next });
   });
@@ -171,8 +173,8 @@ export function circlesRoutes(deps: Deps) {
       limit: 20,
       ...(after ? { sk: { lt: after } } : {}),
     });
-    const blocks = await loadBlockSet(deps, viewer?.uid);
-    const posts = (page.items as PostItem[]).filter((p) => p.status === 'published' && !blocks.has(p.authorId));
+    const published = (page.items as PostItem[]).filter((p) => p.status === 'published');
+    const posts = await withVisibleOwners(deps, viewer?.uid, published, (p) => p.authorId);
     const last = page.items[page.items.length - 1];
     return c.json({
       items: await postViews(deps, viewer, posts),
@@ -186,7 +188,8 @@ export function circlesRoutes(deps: Deps) {
     await memberOrPublic(circle, viewer?.uid);
     const floor = new Date(deps.now().getTime() - 2 * 3600_000).toISOString();
     const page = await deps.table.query({ index: 'gsi5', pk: circleListPk(circle.id, 'ACTS'), sk: { gte: floor }, limit: 30 });
-    const acts = (page.items as ActivityItem[]).filter((a) => a.status === 'scheduled');
+    const scheduled = (page.items as ActivityItem[]).filter((a) => a.status === 'scheduled');
+    const acts = await withVisibleOwners(deps, viewer?.uid, scheduled, (a) => a.organizerId);
     return c.json({ items: await activityViews(deps, viewer, acts) });
   });
 

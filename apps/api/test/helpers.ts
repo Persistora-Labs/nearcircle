@@ -1,5 +1,6 @@
 import { CONTENT_CELL_PRECISION, placeById, snapToCell } from '@nearcircle/shared';
 import { createApp } from '../src/app';
+import { inlinePurgeQueue } from '../src/domain/purge-queue';
 import { loadConfig } from '../src/config';
 import type { Deps } from '../src/context';
 import { devVerifier, issueDevToken } from '../src/lib/auth';
@@ -26,6 +27,7 @@ export function setup(start = new Date('2026-12-10T15:00:00Z')) {
     media,
     cursors: new CursorCodec(config.cursorSecret),
     identityAdmin: { deleteIdentity: async ({ subject }) => void deleted.push(subject) },
+    purgeQueue: inlinePurgeQueue(() => deps),
     verifyToken: devVerifier(config.devJwtSecret!),
     now: () => new Date(now),
   };

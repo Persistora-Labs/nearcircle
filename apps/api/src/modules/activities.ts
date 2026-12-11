@@ -5,7 +5,7 @@ import { activeMembership, loadCircle, queryOrigin, viewableActivity } from '../
 import { geoQuery } from '../domain/geoquery';
 import { GEO_ATTRS, geoAttrs, notify, tokenDeletes, tokenPuts, writeAll } from '../domain/indexing';
 import type { ActivityItem, UserItem } from '../domain/model';
-import { activityViews, loadBlockSet, loadUsers, userSummary } from '../domain/views';
+import { activityViews, loadBlockSet, loadUsers, userSummary, withVisibleOwners } from '../domain/views';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { idempotent, newAccountFactor, rateLimit } from '../lib/guards';
 import { newId } from '../lib/ids';
@@ -142,8 +142,7 @@ export function activitiesRoutes(deps: Deps) {
       items = res.items as ActivityItem[];
       next = res.next ? deps.cursors.encode('acts-nearby', res.next) : null;
     }
-    const users = await loadUsers(deps, items.map((a) => a.organizerId));
-    items = items.filter((a) => users.get(a.organizerId)?.status === 'active');
+    items = await withVisibleOwners(deps, viewer?.uid, items, (a) => a.organizerId, blocks);
     return c.json({ items: await activityViews(deps, viewer, items), cursor: next });
   });
 

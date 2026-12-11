@@ -225,8 +225,15 @@ async function setUserStatus(deps: Deps, uid: string, status: 'active' | 'suspen
   const u = (await deps.table.get(keys.user(uid))) as UserItem | undefined;
   if (!u || u.status === 'deleted') throw notFound('User not found');
   const people = peopleIndexUpdate({ ...u, status });
-  await deps.table.update(keys.user(uid), {
-    set: { status, ...people.set },
-    ...(people.remove ? { remove: people.remove } : {}),
-  });
+  try {
+    await deps.table.update(
+      keys.user(uid),
+      { set: { status, ...people.set }, ...(people.remove ? { remove: people.remove } : {}) },
+      // Never reinstate an account that was deleted after the read above.
+      { attr: 'status', op: '<>', value: 'deleted' },
+    );
+  } catch (e) {
+    if (isConditionFailed(e)) throw notFound('User not found');
+    throw e;
+  }
 }
