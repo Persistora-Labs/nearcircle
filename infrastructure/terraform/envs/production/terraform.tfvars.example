@@ -22,11 +22,8 @@ cognito_user_pool_tier = "LITE"
 # apple_services_id    = "com.nearcircle.signin"
 # apple_team_id        = "ABCDE12345"
 # apple_key_id         = "KEY1234567"
-# apple_private_key    = <<-PEM
-# -----BEGIN PRIVATE KEY-----
-# SECRET
-# -----END PRIVATE KEY-----
-# PEM
+# apple_private_key: don't paste the .p8 key here. Pass it at plan/apply time instead:
+#   TF_VAR_apple_private_key="$(cat AuthKey_KEY1234567.p8)" terraform plan
 
 # Optional hard cap on concurrent API executions (also a cost guard).
 # lambda_reserved_concurrency = 20

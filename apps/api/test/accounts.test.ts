@@ -21,7 +21,10 @@ describe('sign-in and onboarding', () => {
   it('rejects unauthenticated and forged tokens', async () => {
     const t = setup();
     expect((await t.call('GET', '/v1/me')).status).toBe(401);
-    const forged = await t.call('GET', '/v1/me', { token: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlLWZvcmdlZA' });
+    // A well-formed HS256 token with a made-up signature.
+    const part = (s: string) => Buffer.from(s).toString('base64url');
+    const forgedToken = [part('{"alg":"HS256"}'), part('{"sub":"x"}'), part('signature-forged')].join('.');
+    const forged = await t.call('GET', '/v1/me', { token: forgedToken });
     expect(forged.status).toBe(401);
   });
 

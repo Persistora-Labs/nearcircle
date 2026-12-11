@@ -151,7 +151,7 @@ From `apps/api/src/config.ts` and `lambda.ts`: `STAGE`, `AUTH_MODE=cognito`,
 | --- | --- | --- | --- |
 | `staging_basic_auth_b64` | staging | sensitive variable, **required** | uncommitted `terraform.tfvars` or `TF_VAR_staging_basic_auth_b64`; `printf '%s' 'user:<long random password>' \| base64` |
 | `google_client_secret` | staging, production | sensitive variable, optional | uncommitted `terraform.tfvars` / `TF_VAR_google_client_secret` |
-| `apple_private_key` | staging, production | sensitive variable, optional | uncommitted `terraform.tfvars` (heredoc PEM) / `TF_VAR_apple_private_key` |
+| `apple_private_key` | staging, production | sensitive variable, optional | `TF_VAR_apple_private_key="$(cat AuthKey_<id>.p8)"` (recommended), or a heredoc in the uncommitted `terraform.tfvars` |
 | `CURSOR_SECRET`, `IP_HASH_SALT` | staging, production | **generated** with `random_password` | written to SSM SecureString parameters, which the Lambda reads at cold start; nobody has to handle them |
 
 - **The state file holds secrets.** Every value above is stored in plain text in the Terraform

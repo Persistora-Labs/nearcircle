@@ -1,0 +1,7 @@
+# Reviewed false positives in the first commit (gitleaks scans the full history).
+# Each was a placeholder, not a secret, and has since been rewritten so it no longer matches.
+# Forged test JWT (signature is base64 of "signature-forged"); now built at runtime in the test.
+9c82e52bec805ddf5567a9f2b85cc4c1a0d67d66a97ca0bcab3e73d937ad441d:apps/api/test/accounts.test.ts:generic-api-key:24
+# Commented-out "SECRET" placeholder between PEM markers; now a TF_VAR_apple_private_key instruction.
+9c82e52bec805ddf5567a9f2b85cc4c1a0d67d66a97ca0bcab3e73d937ad441d:infrastructure/terraform/envs/production/terraform.tfvars.example:private-key:26
+9c82e52bec805ddf5567a9f2b85cc4c1a0d67d66a97ca0bcab3e73d937ad441d:infrastructure/terraform/envs/staging/terraform.tfvars.example:private-key:31
