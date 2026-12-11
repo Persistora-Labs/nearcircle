@@ -13,9 +13,10 @@ locals {
 module "nearcircle" {
   source = "../../modules/nearcircle"
 
-  environment              = "staging"
-  github_repository        = var.github_repository
-  github_oidc_provider_arn = local.github_oidc_provider_arn
+  environment                = "staging"
+  github_repository          = var.github_repository
+  github_oidc_subject_prefix = var.github_oidc_subject_prefix
+  github_oidc_provider_arn   = local.github_oidc_provider_arn
 
   basic_auth_b64    = var.staging_basic_auth_b64
   local_dev_origins = var.local_dev_origins

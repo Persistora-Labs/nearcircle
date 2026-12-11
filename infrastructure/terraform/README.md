@@ -137,7 +137,12 @@ From `apps/api/src/config.ts` and `lambda.ts`: `STAGE`, `AUTH_MODE=cognito`,
   - `cognito-idp:ListUsers` and `AdminDeleteUser` on this pool (account deletion).
 - **Deploy role** `nearcircle-<env>-github-deploy`:
   - Trust: only the account's GitHub OIDC provider, with `aud = sts.amazonaws.com` and
-    `sub = repo:Persistora-Labs/nearcircle:environment:<env>`.
+    `sub = repo:Persistora-Labs@364960938/nearcircle@1492153283:environment:<env>`.
+    The repository uses GitHub's immutable OIDC subjects, which pin the owner and repository
+    IDs so a renamed or re-created repository can't match. If deploys fail with
+    "Not authorized to perform sts:AssumeRoleWithWebIdentity", compare
+    `github_oidc_subject_prefix` with `sub_claim_prefix` from
+    `gh api repos/Persistora-Labs/nearcircle/actions/oidc/customization/sub`.
   - Permissions:
     - `s3:ListBucket`, `s3:PutObject` and `s3:DeleteObject` on the web bucket;
     - `cloudfront:CreateInvalidation` on this distribution;

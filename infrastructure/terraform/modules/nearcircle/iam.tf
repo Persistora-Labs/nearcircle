@@ -98,10 +98,13 @@ data "aws_iam_policy_document" "deploy_assume" {
       values   = ["sts.amazonaws.com"]
     }
 
+    # Exactly one subject: this repository's deployment environment. Repositories that use
+    # immutable subjects (the default for new repositories) put owner and repository IDs in the
+    # prefix, e.g. repo:Owner@123/name@456:environment:staging.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:environment:${var.environment}"]
+      values   = ["${coalesce(var.github_oidc_subject_prefix, "repo:${var.github_repository}")}:environment:${var.environment}"]
     }
   }
 }

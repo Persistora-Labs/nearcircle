@@ -13,9 +13,10 @@ locals {
 module "nearcircle" {
   source = "../../modules/nearcircle"
 
-  environment              = "production"
-  github_repository        = var.github_repository
-  github_oidc_provider_arn = local.github_oidc_provider_arn
+  environment                = "production"
+  github_repository          = var.github_repository
+  github_oidc_subject_prefix = var.github_oidc_subject_prefix
+  github_oidc_provider_arn   = local.github_oidc_provider_arn
 
   basic_auth_b64    = null # production is public
   local_dev_origins = []   # never allow localhost against production

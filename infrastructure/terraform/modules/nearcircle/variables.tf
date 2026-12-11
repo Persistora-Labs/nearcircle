@@ -18,6 +18,17 @@ variable "github_repository" {
   default     = "Persistora-Labs/nearcircle"
 }
 
+variable "github_oidc_subject_prefix" {
+  description = "The repository's OIDC subject prefix, as GitHub reports it in sub_claim_prefix from GET /repos/<owner>/<repo>/actions/oidc/customization/sub. With immutable subjects it is repo:<owner>@<owner_id>/<repo>@<repo_id>. Null means the name-based repo:<github_repository>."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.github_oidc_subject_prefix == null || can(regex("^repo:[^:]+$", var.github_oidc_subject_prefix))
+    error_message = "github_oidc_subject_prefix must look like repo:<owner>[@id]/<repo>[@id], without the :environment part."
+  }
+}
+
 variable "github_oidc_provider_arn" {
   description = "ARN of the account-level GitHub Actions OIDC provider (created by envs/account)."
   type        = string

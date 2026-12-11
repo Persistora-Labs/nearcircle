@@ -24,9 +24,15 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "github_repository" {
-  description = "Repository allowed to deploy (sub = repo:<this>:environment:staging)."
+  description = "Repository allowed to deploy (name-based subject; see github_oidc_subject_prefix)."
   type        = string
   default     = "Persistora-Labs/nearcircle"
+}
+
+variable "github_oidc_subject_prefix" {
+  description = "OIDC subject prefix GitHub uses for the repository (sub_claim_prefix from GET /repos/<owner>/<repo>/actions/oidc/customization/sub). The deploy role trusts <prefix>:environment:staging."
+  type        = string
+  default     = "repo:Persistora-Labs@364960938/nearcircle@1492153283"
 }
 
 variable "manage_dns" {

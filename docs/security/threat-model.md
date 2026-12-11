@@ -83,7 +83,7 @@ flowchart LR
 
 | Threat | Controls |
 | --- | --- |
-| Stolen deploy credentials | 🟡 GitHub OIDC with `sub` pinned to `repo:Persistora-Labs/nearcircle:environment:<env>`. No stored AWS keys. The deploy role can only sync the web bucket, invalidate one distribution, and update one function/alias. |
+| Stolen deploy credentials | 🟡 GitHub OIDC with `sub` pinned to `repo:Persistora-Labs@364960938/nearcircle@1492153283:environment:<env>` (immutable subject: owner and repository IDs, so a renamed or re-created repository can't match). The GitHub `staging` environment only accepts deploys from `main`; give `production` the same rule when it is created. No stored AWS keys. The deploy role can only sync the web bucket, invalidate one distribution, and update one function/alias. |
 | Unreviewed production deploys | 🟡 The `production` GitHub environment requires a reviewer. CI never runs Terraform; infrastructure is applied manually after review. |
 | Compromised dependency | ✅ Lockfile committed and `npm ci` in CI. ✅ Small runtime dependency set (Hono, Zod, jose, AWS SDK). 🟡 `npm audit` and secret scanning in CI. ⬜ Dependabot / Renovate. |
 | Secrets committed to a public repo | ✅ `.env*`, `.data/`, tfvars and state are git-ignored. 🟡 Secret scanning (gitleaks) in CI. ✅ Secrets live in SSM Parameter Store. |
