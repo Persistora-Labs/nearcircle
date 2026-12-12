@@ -6,25 +6,35 @@ It is sized for a budget of **$50/month or less for the whole account**. It uses
 gateway, load balancer, OpenSearch, ElastiCache, WAF, provisioned capacity or customer-managed
 KMS key, and nothing runs when there is no traffic.
 
+## Current status (December 2026)
+
+- **`envs/account` and `envs/staging` are applied** in a dedicated NearCircle member account in
+  AWS Organizations. Their state is in that account's state bucket under `nearcircle/account/`
+  and `nearcircle/staging/`.
+- **Staging is deployed.** The deploy workflow has published the API (alias `live`) and the web
+  build to it.
+- **`envs/production` has not been planned or applied.**
+
+The account ID and the state bucket name are not in this repository (see below). Ask the owner
+for them and for credentials.
+
 ## Before you apply
 
-- **Applying creates paid resources and requires the owner's explicit approval.** Nothing here
-  has been planned or applied. The account owner runs `terraform plan` and `terraform apply`
-  for every root, or approves each run explicitly, after reading the plan. The configuration
-  was only checked with `terraform fmt`, `terraform init -backend=false` and
-  `terraform validate`.
+- **Applying creates paid resources and requires the owner's explicit approval.** The account
+  owner runs `terraform plan` and `terraform apply` for every root, or approves each run
+  explicitly, after reading the plan.
 - **Verify ownership of `nearcircle.com` first.** DNS resources are optional and off by default
   (`manage_dns = false`). Turn `manage_dns = true` on, and set `site_domain` and
   `hosted_zone_id`, only after three things are true: the domain's ownership is verified, its
   Route 53 public hosted zone exists, and the registrar delegates to that zone. Until then the
   site runs on the CloudFront hostname, the API on the API Gateway hostname, and sign-in on the
   Cognito prefix domain.
-- **The current AWS account cannot run this configuration yet.** A Service Control Policy in
-  that account denies describe/list calls on Cognito, DynamoDB, Lambda, API Gateway, EC2, ELB
-  and SES. Terraform must read every resource it manages on each plan, so it cannot manage
-  those services there. Either change the SCP or use a dedicated account (recommended: a
-  NearCircle member account in AWS Organizations). This configuration does not use EC2 or ELB.
-  Apply `envs/account` in the same account the environments will use.
+- **Use the dedicated NearCircle account.** The account first considered for NearCircle has a
+  Service Control Policy that denies describe/list calls on Cognito, DynamoDB, Lambda, API
+  Gateway, EC2, ELB and SES. Terraform must read every resource it manages on each plan, so it
+  cannot manage those services there. NearCircle therefore runs in its own member account in
+  AWS Organizations, where those calls are allowed. Apply `envs/account` in the same account
+  the environments use.
 - **Keep account identifiers out of the repository.** The repository is public. No account ID
   or SCP ID is written anywhere in it. `backend.hcl` and `terraform.tfvars` are git-ignored;
   keep it that way.
