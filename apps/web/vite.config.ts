@@ -17,11 +17,14 @@ export default defineConfig({
     target: 'es2022',
     // Maps are generated for debugging but not referenced from the bundles; deploys skip *.map.
     sourcemap: 'hidden',
-    rollupOptions: {
+    // Vite 8 bundles with Rolldown: long-lived vendor chunks are codeSplitting groups.
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router'],
-          query: ['@tanstack/react-query'],
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|react-router)[\\/]/ },
+            { name: 'query', test: /[\\/]node_modules[\\/]@tanstack[\\/]react-query[\\/]/ },
+          ],
         },
       },
     },
